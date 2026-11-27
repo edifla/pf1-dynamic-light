@@ -1,0 +1,7 @@
+.pf1dl-toggle { cursor: pointer; opacity: .45; }
+.pf1dl-toggle.active { opacity: 1; color: #e8a317; text-shadow: 0 0 6px #e8a317; }
+.pf1dl-section { border: 1px solid var(--color-border-light-tertiary, #999); border-radius: 4px; padding: 4px 8px; margin: 6px 0; }
+.pf1dl-section legend { font-weight: bold; }
+.pf1dl-section .form-group { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.pf1dl-section .form-group > label { flex: 0 0 130px; }
+.pf1dl-list li { display: flex; justify-content: space-between; margin: 3px 0; }

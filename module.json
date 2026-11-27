@@ -1,0 +1,45 @@
+{
+  "id": "pf1-dynamic-light",
+  "title": "PF1e Dynamic Light",
+  "description": "Aplica automaticamente luz e visão aos tokens ao lançar magias (Light, Darkvision...) e ao ativar itens de luz (tochas, lanternas) pela ficha.",
+  "version": "1.2.0",
+  "compatibility": {
+    "minimum": "12",
+    "verified": "13"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "pf1",
+        "type": "system"
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/dynamic-light.css"
+  ],
+  "socket": true,
+  "languages": [
+    {
+      "lang": "pt-BR",
+      "name": "Português (Brasil)",
+      "path": "lang/pt-BR.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/pt-BR.json"
+    }
+  ],
+  "url": "https://github.com/edifla/pf1-dynamic-light",
+  "manifest": "https://raw.githubusercontent.com/edifla/pf1-dynamic-light/main/module.json",
+  "download": "https://github.com/edifla/pf1-dynamic-light/releases/latest/download/pf1-dynamic-light.zip",
+  "authors": [
+    {
+      "name": "edifla"
+    }
+  ]
+}
