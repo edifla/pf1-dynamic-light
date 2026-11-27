@@ -13,7 +13,7 @@ export const SPELLS = [
   { key: "light", names: ["light", "luz"], place: "choice", perLevel: 10, unit: "min",
     light: { bright: 20, dim: 40, color: "#fffbe8", alpha: 0.25, anim: "pulse", speed: 3, intensity: 5 } },
 
-  { key: "dancing-lights", names: ["dancing lights", "luzes dançantes", "luzes dancantes"], place: "point", count: 4, cluster: 10,
+  { key: "dancing-lights", names: ["dancing lights", "luzes dançantes", "luzes dancantes"], place: "point", count: 4, cluster: 10, range: "medium",
     fixed: 1, unit: "min",
     light: { bright: 20, dim: 40, color: "#ffb46b", alpha: 0.4, anim: "torch", speed: 4, intensity: 4 } },
 

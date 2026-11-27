@@ -171,50 +171,84 @@ function findSpell(name) {
   return SPELLS.find(s => s.names.includes(n));
 }
 
-// Posiciona pontos usando o mesmo posicionador de template do PF1e (segue o mouse, mostra o raio).
-// Clique esquerdo confirma cada luz; botão direito termina.
-async function pickPoints(count, label, clusterFt, actor, radiusFt = 20, onPoint = null) {
+// Alcance padrão das magias (ft) conforme o nível de conjurador
+const RANGE_FT = {
+  close: (cl) => 25 + 5 * Math.floor(cl / 2),
+  medium: (cl) => 100 + 10 * cl,
+  long: (cl) => 400 + 40 * cl
+};
+
+// Distância em ft pela régua do sistema (PF1e conta diagonais 5/10/5)
+function measureFt(a, b) {
+  try { return canvas.grid.measurePath([a, b]).distance; }
+  catch { return Math.hypot(a.x - b.x, a.y - b.y) / canvas.dimensions.size * canvas.dimensions.distance; }
+}
+
+// Posicionador próprio: anel de alcance em volta do conjurador + marcador que segue o mouse
+// (verde = válido, vermelho = fora do alcance / longe demais das outras luzes).
+// Clique esquerdo confirma; botão direito ou Esc termina.
+async function pickPoints({ count, label, clusterFt, actor, casterToken, rangeFt, onPoint }) {
   const owns = (w) => { const d = w.document ?? w.actor ?? w.object; return d === actor || d?.parent === actor; };
   const hidden = [...Object.values(ui.windows), ...(foundry.applications?.instances?.values?.() ?? [])]
     .filter(w => w.rendered && actor && owns(w));
   for (const w of hidden) await w.minimize?.();
   ui.notifications.info(game.i18n.format("PF1DL.ClickMap", { n: count, name: label }));
 
+  const px = canvas.dimensions.size / canvas.dimensions.distance; // px por ft
+  const origin = casterToken?.object?.center ?? casterToken?.center ?? null;
   const pts = [];
-  const ftToPx = canvas.dimensions.size / canvas.dimensions.distance;
-  const Tpl = globalThis.pf1?.canvas?.AbilityTemplate;
-  try {
-    while (pts.length < count) {
-      let p;
-      if (Tpl) {
-        const t = Tpl.fromData({ type: "circle", distance: radiusFt, color: "#ffb46b" });
-        if (!t) break;
-        try { await t.drawPreview(); } catch { break; } // botão direito = rejeita
-        p = { x: t.document.x, y: t.document.y };
-      } else {
-        p = await new Promise((res) => {
-          const on = (ev) => {
-            canvas.stage.off("pointerdown", on);
-            if ((ev.button ?? 0) !== 0) return res(null);
-            const q = ev.getLocalPosition(canvas.tokens);
-            res(canvas.grid.getSnappedPoint?.(q, { mode: CONST.GRID_SNAPPING_MODES.CENTER }) ?? q);
-          };
-          canvas.stage.on("pointerdown", on);
-        });
-        if (!p) break;
-      }
-      if (clusterFt && pts.length && Math.hypot(p.x - pts[0].x, p.y - pts[0].y) > clusterFt * 2 * ftToPx) {
-        ui.notifications.warn(game.i18n.format("PF1DL.TooFar", { ft: clusterFt }));
-        continue;
-      }
+  const gfx = new PIXI.Container();
+  const ring = new PIXI.Graphics(), placed = new PIXI.Graphics(), cursor = new PIXI.Graphics();
+  gfx.addChild(ring, placed, cursor);
+  canvas.controls.addChild(gfx);
+  if (origin && rangeFt) ring.lineStyle(3, 0xffb46b, 0.8).beginFill(0xffb46b, 0.05).drawCircle(origin.x, origin.y, rangeFt * px).endFill();
+
+  const snap = (p) => { try { return canvas.grid.getSnappedPoint(p, { mode: CONST.GRID_SNAPPING_MODES.CENTER }); } catch { return p; } };
+  const problem = (p) => {
+    if (origin && rangeFt && measureFt(origin, p) > rangeFt) return game.i18n.format("PF1DL.OutOfRange", { ft: rangeFt });
+    if (clusterFt && pts.some(q => measureFt(q, p) > clusterFt * 2)) return game.i18n.format("PF1DL.TooFar", { ft: clusterFt });
+    return null;
+  };
+  const r = canvas.dimensions.size * 0.3;
+  const drawCursor = (p) => {
+    const ok = !problem(p);
+    cursor.clear().lineStyle(3, ok ? 0x44dd66 : 0xdd4444, 1).beginFill(ok ? 0x44dd66 : 0xdd4444, 0.35).drawCircle(p.x, p.y, r).endFill();
+  };
+  const prevLayer = canvas.activeLayer;
+  canvas.templates?.activate?.(); // evita selecionar/mover tokens com o clique
+
+  const pts2 = await new Promise((resolve) => {
+    const pos = (ev) => snap(ev.getLocalPosition ? ev.getLocalPosition(canvas.controls) : ev.data.getLocalPosition(canvas.controls));
+    const onMove = (ev) => drawCursor(pos(ev));
+    const onDown = async (ev) => {
+      if ((ev.button ?? ev.data?.button ?? 0) !== 0) return;
+      ev.stopPropagation?.();
+      const p = pos(ev);
+      const err = problem(p);
+      if (err) return ui.notifications.warn(err);
       pts.push(p);
-      // marca o ponto já escolhido enquanto posiciona os próximos
+      placed.lineStyle(2, 0xffb46b, 1).beginFill(0xffb46b, 0.6).drawCircle(p.x, p.y, r * 0.7).endFill();
       if (onPoint) await onPoint(p);
-    }
-  } finally {
-    for (const w of hidden) w.maximize?.();
-  }
-  return pts;
+      if (pts.length >= count) finish();
+    };
+    const onCtx = (ev) => { ev.preventDefault(); finish(); };
+    const onKey = (ev) => { if (ev.key === "Escape") finish(); };
+    const finish = () => {
+      canvas.stage.off("pointermove", onMove);
+      canvas.stage.off("pointerdown", onDown);
+      canvas.app.view.removeEventListener("contextmenu", onCtx);
+      document.removeEventListener("keydown", onKey);
+      gfx.destroy({ children: true });
+      prevLayer?.activate?.();
+      resolve(pts);
+    };
+    canvas.stage.on("pointermove", onMove);
+    canvas.stage.on("pointerdown", onDown);
+    canvas.app.view.addEventListener("contextmenu", onCtx);
+    document.addEventListener("keydown", onKey);
+  });
+  for (const w of hidden) w.maximize?.();
+  return pts2;
 }
 
 async function askPlacement(name) {
@@ -272,8 +306,10 @@ async function handleSpell(actionUse) {
 
   // 2) Clique no mapa
   if (mode === "point" && def.light) {
-    const pts = await pickPoints(def.count ?? 1, item.name, def.cluster, actor, def.light.dim,
-      (p) => createSceneLights(canvas.scene.id, [{ ...src, x: p.x, y: p.y }]));
+    const casterToken = actionUse.token?.document ?? actionUse.token ?? actor?.getActiveTokens(false, true)[0] ?? null;
+    const rangeFt = def.range ? RANGE_FT[def.range]?.(cl) : null;
+    const pts = await pickPoints({ count: def.count ?? 1, label: item.name, clusterFt: def.cluster, actor, casterToken, rangeFt,
+      onPoint: (p) => createSceneLights(canvas.scene.id, [{ ...src, x: p.x, y: p.y }]) });
     if (!pts.length) return;
     return ui.notifications.info(game.i18n.format("PF1DL.Applied", { name: item.name, targets: `${pts.length}×` }));
   }

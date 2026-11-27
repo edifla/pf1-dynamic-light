@@ -20,11 +20,12 @@
   "PF1DL.WhereAsk": "Onde a magia vai ficar? No token do conjurador (objeto que ele carrega) ou em um ponto do mapa?",
   "PF1DL.OnToken": "No token",
   "PF1DL.OnPoint": "Em um ponto do mapa",
-  "PF1DL.ClickMap": "{name}: posicione até {n} luz(es) no mapa (clique esquerdo). Botão direito termina.",
-  "PF1DL.TooFar": "As luzes precisam ficar a até {ft} ft umas das outras.",
+  "PF1DL.ClickMap": "{name}: clique para posicionar até {n} luz(es). Verde = válido. Botão direito ou Esc termina.",
+  "PF1DL.TooFar": "As luzes precisam caber numa área de {ft} ft de raio (no máximo o dobro disso entre duas luzes).",
   "PF1DL.RemoveTpl": "Remover o template após criar a luz",
   "PF1DL.RemoveTplHint": "Magias com template (Darkness, etc.) viram uma luz na cena no centro do template. Desligue para manter o template visível; apagar o template apaga a luz.",
   "PF1DL.TheArea": "a área do template",
   "PF1DL.Dismiss": "Magia ativa — clique para dispensar",
-  "PF1DL.Dismissed": "{name} dispensada."
+  "PF1DL.Dismissed": "{name} dispensada.",
+  "PF1DL.OutOfRange": "Fora do alcance da magia ({ft} ft)."
 }
