@@ -171,46 +171,50 @@ function findSpell(name) {
   return SPELLS.find(s => s.names.includes(n));
 }
 
-function pickPoints(count, label, clusterFt, actor) {
-  return new Promise((resolve) => {
-    const pts = [];
-    const marks = new PIXI.Container();
-    canvas.controls.addChild(marks);
-    const ftToPx = canvas.dimensions.size / canvas.dimensions.distance;
-    const owns = (w) => { const d = w.document ?? w.actor ?? w.object; return d === actor || d?.parent === actor; };
-    const hidden = [...Object.values(ui.windows), ...(foundry.applications?.instances?.values?.() ?? [])]
-      .filter(w => w.rendered && actor && owns(w));
-    for (const w of hidden) w.minimize?.();
-    ui.notifications.info(game.i18n.format("PF1DL.ClickMap", { n: count, name: label }));
-    const snap = (p) => { try { return canvas.grid.getCenterPoint(p); } catch { return p; } };
-    const mark = (p) => {
-      const g = new PIXI.Graphics();
-      g.lineStyle(3, 0xffb46b, 1).beginFill(0xffb46b, 0.35).drawCircle(p.x, p.y, canvas.dimensions.size * 0.3).endFill();
-      marks.addChild(g);
-    };
-    const onDown = (ev) => {
-      const btn = ev.button ?? ev.data?.button ?? 0;
-      if (btn === 2) return finish();
-      if (btn !== 0) return;
-      const raw = canvas.mousePosition ?? ev.getLocalPosition(canvas.stage);
-      const p = snap({ x: raw.x, y: raw.y });
-      if (clusterFt && pts.length && Math.hypot(p.x - pts[0].x, p.y - pts[0].y) > clusterFt * 2 * ftToPx) {
-        return ui.notifications.warn(game.i18n.format("PF1DL.TooFar", { ft: clusterFt }));
+// Posiciona pontos usando o mesmo posicionador de template do PF1e (segue o mouse, mostra o raio).
+// Clique esquerdo confirma cada luz; botão direito termina.
+async function pickPoints(count, label, clusterFt, actor, radiusFt = 20, onPoint = null) {
+  const owns = (w) => { const d = w.document ?? w.actor ?? w.object; return d === actor || d?.parent === actor; };
+  const hidden = [...Object.values(ui.windows), ...(foundry.applications?.instances?.values?.() ?? [])]
+    .filter(w => w.rendered && actor && owns(w));
+  for (const w of hidden) await w.minimize?.();
+  ui.notifications.info(game.i18n.format("PF1DL.ClickMap", { n: count, name: label }));
+
+  const pts = [];
+  const ftToPx = canvas.dimensions.size / canvas.dimensions.distance;
+  const Tpl = globalThis.pf1?.canvas?.AbilityTemplate;
+  try {
+    while (pts.length < count) {
+      let p;
+      if (Tpl) {
+        const t = Tpl.fromData({ type: "circle", distance: radiusFt, color: "#ffb46b" });
+        if (!t) break;
+        try { await t.drawPreview(); } catch { break; } // botão direito = rejeita
+        p = { x: t.document.x, y: t.document.y };
+      } else {
+        p = await new Promise((res) => {
+          const on = (ev) => {
+            canvas.stage.off("pointerdown", on);
+            if ((ev.button ?? 0) !== 0) return res(null);
+            const q = ev.getLocalPosition(canvas.tokens);
+            res(canvas.grid.getSnappedPoint?.(q, { mode: CONST.GRID_SNAPPING_MODES.CENTER }) ?? q);
+          };
+          canvas.stage.on("pointerdown", on);
+        });
+        if (!p) break;
       }
-      pts.push(p); mark(p);
-      if (pts.length >= count) finish();
-    };
-    const onKey = (ev) => { if (ev.key === "Escape") finish(); };
-    const finish = () => {
-      canvas.stage.off("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-      marks.destroy({ children: true });
-      for (const w of hidden) w.maximize?.();
-      resolve(pts);
-    };
-    canvas.stage.on("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-  });
+      if (clusterFt && pts.length && Math.hypot(p.x - pts[0].x, p.y - pts[0].y) > clusterFt * 2 * ftToPx) {
+        ui.notifications.warn(game.i18n.format("PF1DL.TooFar", { ft: clusterFt }));
+        continue;
+      }
+      pts.push(p);
+      // marca o ponto já escolhido enquanto posiciona os próximos
+      if (onPoint) await onPoint(p);
+    }
+  } finally {
+    for (const w of hidden) w.maximize?.();
+  }
+  return pts;
 }
 
 async function askPlacement(name) {
@@ -268,9 +272,9 @@ async function handleSpell(actionUse) {
 
   // 2) Clique no mapa
   if (mode === "point" && def.light) {
-    const pts = await pickPoints(def.count ?? 1, item.name, def.cluster, actor);
+    const pts = await pickPoints(def.count ?? 1, item.name, def.cluster, actor, def.light.dim,
+      (p) => createSceneLights(canvas.scene.id, [{ ...src, x: p.x, y: p.y }]));
     if (!pts.length) return;
-    await createSceneLights(canvas.scene.id, pts.map(p => ({ ...src, x: p.x, y: p.y })));
     return ui.notifications.info(game.i18n.format("PF1DL.Applied", { name: item.name, targets: `${pts.length}×` }));
   }
 
